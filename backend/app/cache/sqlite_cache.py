@@ -130,7 +130,10 @@ class FlightCache:
         destinations = ",".join(query.destinations)
         return f"search-v3:{provider_scope}:{origins}:{destinations}:{query.departure_date.isoformat()}:{query.cabin.value}"
 
-    def get_leg_options(self, query: LegSearch, *, provider_scope: str) -> list[FlightLegOption] | None:
+    def get_leg_options(
+        self, query: LegSearch, *, provider_scope: str, max_age_seconds: int | None = None
+    ) -> list[FlightLegOption] | None:
+        """Reuse unexpired results, optionally requiring an age below a refresh limit."""
         key = self.make_leg_key(query, provider_scope)
         now = time.time()
         with self._connect() as conn:
@@ -138,7 +141,12 @@ class FlightCache:
                 "SELECT payload_json, updated_at FROM leg_search_cache WHERE cache_key = ?",
                 (key,),
             ).fetchone()
-            if row and (now - float(row["updated_at"])) <= self.ttl_seconds:
+            age_seconds = now - float(row["updated_at"]) if row else None
+            if (
+                age_seconds is not None
+                and age_seconds <= self.ttl_seconds
+                and (max_age_seconds is None or age_seconds < max_age_seconds)
+            ):
                 self.session_hits += 1
                 raw_list = json.loads(row["payload_json"])
                 options = [FlightLegOption.model_validate(item) for item in raw_list]

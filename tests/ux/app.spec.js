@@ -292,7 +292,10 @@ test("Optimize submits edited inputs, shows loading and clears stale results", a
   await page.locator("#maxLayoverHoursInput").fill("4.5");
   await page.locator("#maxLayoverHoursInput").press("Tab");
   await page.locator(".connector-stops-pills").nth(1).getByRole("button", { name: "Nonstop" }).click();
-  await page.locator("#forceRefreshCheck").check();
+  const refreshCheckbox = page.getByRole("checkbox", { name: "Refresh flight data", exact: true });
+  await expect(refreshCheckbox).not.toBeChecked();
+  await expect(refreshCheckbox.locator("..")).toHaveAttribute("title", /less than 1 hour old/);
+  await refreshCheckbox.check();
   await expect(page.locator("#staleNoticeBadge")).toBeVisible();
   await expect(page.locator("#resultsContainer")).toHaveClass(/results-stale/);
 

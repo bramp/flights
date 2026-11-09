@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FareSplit — Multi-City Flight &amp; Ticket Partition Optimizer</title>
-  <link rel="stylesheet" href="/static/styles.css?v=travel-days-3" />
+  <link rel="stylesheet" href="/static/styles.css?v=refresh-flight-data-1" />
 </head>
 <body>
   <header class="topbar">
@@ -231,9 +231,9 @@
       <!-- Bottom Action Bar -->
       <div class="action-bar">
         <div class="action-left">
-          <label class="inline-check" style="margin:0">
+          <label class="inline-check" style="margin:0" title="Refresh when you click Optimize; cached flight searches less than 1 hour old are reused.">
             <input type="checkbox" id="forceRefreshCheck" />
-            <span>Force refresh (bypass SQLite cache)</span>
+            <span>Refresh flight data</span>
           </label>
         </div>
         <div class="action-right">
@@ -287,6 +287,6 @@
     <section id="resultsContainer" class="results-container"></section>
   </main>
 
-  <script src="/static/app.js?v=travel-days-3"></script>
+  <script src="/static/app.js?v=refresh-flight-data-1"></script>
 </body>
 </html>

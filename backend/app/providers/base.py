@@ -123,14 +123,15 @@ class CachedFlightProvider(FlightSearchProvider):
     All search outcomes, including empty, partial, and failed results, are
     reused within this wrapper. SQLite stores only complete, nonempty results
     that contain no simulated options. A simulated delegate bypasses
-    persistent reads and writes. Forced refresh skips persistent reads but
-    still permits eligible writes and per-run reuse.
+    persistent reads and writes. Refresh reuses unexpired results less than
+    one hour old and fetches older searches, still permitting eligible writes
+    and per-run reuse.
 
     Args:
         delegate: Provider already configured for this run. Its cache scope is
             captured when the wrapper is constructed.
         cache: SQLite cache used for live results and progress counters.
-        force_refresh: Skip persistent cache reads for this run.
+        force_refresh: Refresh searches at least one hour old for this run.
         progress_callback: Optional callback receiving frozen progress events.
         planned_queries: Initial set used to estimate search progress.
 
@@ -285,14 +286,14 @@ class CachedFlightProvider(FlightSearchProvider):
         if self.delegate.is_simulation():
             results = self.delegate.search(query)
         else:
-            cached = (
-                None if self.force_refresh else self.cache.get_leg_options(query, provider_scope=self._provider_scope)
+            cached = self.cache.get_leg_options(
+                query,
+                provider_scope=self._provider_scope,
+                max_age_seconds=3600 if self.force_refresh else None,
             )
             if cached is not None:
                 results = SearchResult(options=tuple(cached))
             else:
-                if self.force_refresh:
-                    self.cache.session_misses += 1
                 results = self.delegate.search(query)
                 self.cache.store_leg_options(query, results, provider_scope=self._provider_scope)
 

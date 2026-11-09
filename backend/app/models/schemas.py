@@ -355,7 +355,10 @@ class TripRequest(BaseModel):
     )
     force_refresh: bool = Field(
         default=False,
-        description="Skip persistent flight-cache reads for this run; searches may still be reused within the run.",
+        description=(
+            "Refresh flight searches at least 1 hour old; younger unexpired cached searches "
+            "and searches already made within the run are reused."
+        ),
     )
 
     @model_validator(mode="after")

@@ -214,7 +214,7 @@ def test_repeated_optimization_handles_unpriced_and_missing_result_groups(
 
     monkeypatch.setattr("backend.app.providers.google_flights.fetch_flights_html", fetch)
     monkeypatch.setattr(flight_provider, "_search_serpapi_google_flights", recover)
-    # Successful fallback results are cached; failed searches must retry without force refresh.
+    # Refresh older fallback results; failed searches retry without refresh.
     payload = {
         "origin_airports": ["SFO"],
         "destination_airports": ["SFO"],
@@ -227,7 +227,10 @@ def test_repeated_optimization_handles_unpriced_and_missing_result_groups(
         "provider_mode": "auto",
         "force_refresh": fallback_available,
     }
-    for html in (current_html, fast_flights_html(None)):
+    for run_index, html in enumerate((current_html, fast_flights_html(None))):
+        monkeypatch.setattr(
+            "backend.app.cache.sqlite_cache.time.time", lambda run_index=run_index: 1_800_000_000.0 + run_index * 3600
+        )
         current_html = html
         previous_calls = len(fetched)
         response = client.post("/api/optimize", json=payload, headers={"X-Stream-Progress": "1"} if stream else {})
@@ -249,6 +252,11 @@ def test_repeated_optimization_handles_unpriced_and_missing_result_groups(
             assert "An internal error" not in body["detail"]
         assert len(fetched) > previous_calls
         assert "unable to parse response" not in response.text
+        if fallback_available:
+            calls_before = len(fetched)
+            repeated = client.post("/api/optimize", json=payload, headers={"X-Stream-Progress": "1"} if stream else {})
+            assert repeated.status_code == 200
+            assert len(fetched) == calls_before
     assert "Unexpected error during streaming optimization" not in caplog.text
 
 

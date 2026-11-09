@@ -87,14 +87,14 @@ def test_sqlite_cache_hit_miss_and_granular_persistence(tmp_path: Path) -> None:
     assert all(opt.from_cache for opt in batch_again)
     assert cache.get_stats().cache_hits == 2
 
-    # Force refresh bypasses SQLite once per query, not once per strategy.
+    # Refresh still reuses searches less than an hour old.
     refresh_provider = CachedFlightProvider(delegate=raw_provider, cache=cache, force_refresh=True)
-    misses_before = cache.get_stats().cache_misses
+    hits_before = cache.get_stats().cache_hits
     calls_before = len(raw_provider.queries)
     refresh_provider.search(query)
     refresh_provider.search(query)
-    assert cache.get_stats().cache_misses == misses_before + 1
-    assert len(raw_provider.queries) == calls_before + 1
+    assert cache.get_stats().cache_hits == hits_before + 1
+    assert len(raw_provider.queries) == calls_before
 
     # Provider usage logging persists across clear_all()
     cache.record_provider_call("serpapi")
@@ -107,6 +107,37 @@ def test_sqlite_cache_hit_miss_and_granular_persistence(tmp_path: Path) -> None:
     cleared_stats = cache.get_stats()
     assert cleared_stats.total_cached_flights_in_db == 0
     assert cleared_stats.total_serpapi_calls_logged == 2
+
+
+@pytest.mark.parametrize("force_refresh", [False, True])
+@pytest.mark.parametrize("age_seconds", [0, 3599, 3600, 3601, 86400])
+@pytest.mark.parametrize("ttl_seconds", [60, 86400 * 7])
+def test_refresh_reuses_only_searches_younger_than_one_hour(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force_refresh: bool, age_seconds: int, ttl_seconds: int
+) -> None:
+    stored_at = 1_800_000_000.0
+    monkeypatch.setattr("backend.app.cache.sqlite_cache.time.time", lambda: stored_at)
+    cache = FlightCache(tmp_path / "refresh.db", ttl_seconds=ttl_seconds)
+    delegate = MockLiveProvider()
+    query = LegSearch.single("SFO", "LHR", date(2026, 11, 10), ConcreteCabinClass.BUSINESS)
+    first = CachedFlightProvider(delegate, cache).search(query)
+    cache.reset_session_counters()
+    monkeypatch.setattr("backend.app.cache.sqlite_cache.time.time", lambda: stored_at + age_seconds)
+
+    run = CachedFlightProvider(delegate, cache, force_refresh=force_refresh)
+    result = run.search(query)
+    refresh_expected = age_seconds > ttl_seconds or (force_refresh and age_seconds >= 3600)
+    assert all(option.from_cache == (not refresh_expected) for option in result.options)
+    assert len(delegate.queries) == (2 if refresh_expected else 1)
+    assert cache.session_hits == (0 if refresh_expected else 1)
+    assert cache.session_misses == (1 if refresh_expected else 0)
+    assert run.search(query) is result
+    assert len(result.options) == len(first.options)
+
+    # A refreshed result is persisted and immediately reusable by another run.
+    cached = CachedFlightProvider(delegate, cache, force_refresh=force_refresh).search(query)
+    assert all(option.from_cache for option in cached.options)
+    assert len(delegate.queries) == (2 if refresh_expected else 1)
 
 
 def test_expired_search_is_not_recreated_from_granular_flights(tmp_path: Path) -> None:

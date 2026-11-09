@@ -139,6 +139,7 @@ Do not enable `FARESPLIT_TESTING` on a deployed server.
 - **Per-Run Live Query Cap (`Max Live API Queries / Run`):** Inside **⚙️ Weights & Hub Rules**, each run is capped at `25` uncached live queries by default so a single click can never exhaust your monthly quota.
 - **Persistent Quota & Flight Cache (`flights_cache.db`):**
   - Complete live flight searches are stored in SQLite. Ticket fare estimates are not cached or presented as verified quotes. Simulated data is never cached. A matching unexpired search can be reused with **0 network calls**; individual cached flights do not substitute for a different multi-airport search.
+  - Check **Refresh flight data** before clicking Optimize to fetch searches at least **1 hour old** again. Younger unexpired searches are reused, and fresh complete results are saved for subsequent runs. Unchecked searches use the normal cache expiry (7 days by default). The top-bar **Clear** button deletes all cached flights without resetting lifetime provider usage.
   - The top bar displays both **`SerpApi: X / 250`** (logged persistently in SQLite across sessions) and **`Cache: Y flights`**. Flight source badges show `fast_flights` or `serpapi`; the lightning icon separately identifies cache hits.
   - On startup, legacy simulated flight entries are removed; live flights and provider usage counters are preserved.
 
