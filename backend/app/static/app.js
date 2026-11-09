@@ -348,18 +348,23 @@ function clampDatesToTripWindow() {
     if (!s.outbound_stops) s.outbound_stops = "auto";
   });
 
-  const minIso = state.earliest_departure;
-  const maxIso = state.latest_return;
+  state.trip_window_start ||= state.earliest_departure;
+  state.trip_window_end ||= state.latest_return;
+  const minIso = state.trip_window_start;
+  const maxIso = state.trip_window_end;
   if (!minIso || !maxIso || maxIso <= minIso) return;
 
-  if (!state.latest_departure || state.latest_departure < minIso) {
-    state.latest_departure = minIso;
+  state.earliest_departure = state.earliest_departure < minIso ? minIso : state.earliest_departure;
+  state.latest_return = state.latest_return > maxIso ? maxIso : state.latest_return;
+
+  if (!state.latest_departure || state.latest_departure < state.earliest_departure) {
+    state.latest_departure = state.earliest_departure;
   } else if (state.latest_departure > maxIso) {
     state.latest_departure = maxIso;
   }
 
-  if (!state.earliest_return || state.earliest_return > maxIso) {
-    state.earliest_return = maxIso;
+  if (!state.earliest_return || state.earliest_return > state.latest_return) {
+    state.earliest_return = state.latest_return;
   } else if (state.earliest_return < minIso) {
     state.earliest_return = minIso;
   }
@@ -986,6 +991,26 @@ function formatShortDateParts(isoStr) {
   return { dow, month, day, isWeekend };
 }
 
+function getLegArrivalDate(leg, fallback) {
+  if (!leg) return fallback;
+  const arrivalDate = leg.arrival_date || leg.segments?.at(-1)?.arrival_date;
+  if (arrivalDate) return arrivalDate;
+  if (leg.departure_date && typeof leg.arrival_day_offset === "number") {
+    const date = new Date(`${leg.departure_date}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + leg.arrival_day_offset);
+    return date.toISOString().slice(0, 10);
+  }
+  return fallback;
+}
+
+function getLegDepartureTime(leg) {
+  return leg?.departure_time || leg?.segments?.[0]?.departure_time || "";
+}
+
+function getLegArrivalTime(leg) {
+  return leg?.arrival_time || leg?.segments?.at(-1)?.arrival_time || "";
+}
+
 function getActiveItineraryScheduledMap() {
   const scheduledByStopId = new Map();
   let actualDepartureDate = null;
@@ -1013,16 +1038,26 @@ function getActiveItineraryScheduledMap() {
   activeLegs = activeItin.legs || [];
   if (activeItin.legs && activeItin.legs.length > 0) {
     actualDepartureDate = activeItin.legs[0].departure_date;
-    actualReturnDate = activeItin.legs[activeItin.legs.length - 1].departure_date;
+    const returnLeg = activeLegs.at(-1);
+    actualReturnDate = getLegArrivalDate(returnLeg, returnLeg.departure_date);
   }
 
   if (activeStopVisits.length > 0) {
+    let nextLegIndex = 0;
     activeStopVisits.forEach((visit) => {
+      const inboundIndex = activeLegs.findIndex(
+        (leg, index) => index >= nextLegIndex && leg.destination === visit.arrival_airport
+      );
+      const inboundLeg = inboundIndex >= 0 ? activeLegs[inboundIndex] : null;
+      const outboundLeg = inboundIndex >= 0 ? activeLegs[inboundIndex + 1] : null;
+      if (inboundIndex >= 0) nextLegIndex = inboundIndex + 1;
       scheduledByStopId.set(visit.stop_id, {
-        arrival: visit.arrival_date,
-        departure: visit.departure_date,
+        arrival: getLegArrivalDate(inboundLeg, visit.arrival_date),
+        departure: outboundLeg?.departure_date || visit.departure_date,
         airport: visit.arrival_airport,
         nights: visit.nights,
+        arrivalTime: getLegArrivalTime(inboundLeg),
+        departureTime: getLegDepartureTime(outboundLeg),
       });
     });
   }
@@ -1078,11 +1113,22 @@ function getFlexibleFinalStopLabels() {
  * Interactive Date-Range Painting & Click-Toggle Logic (Zero DOM Rebuild During Drag!)
  * - Dragging across cells paints [min(anchor, cur), max(anchor, cur)].
  * - Single-clicking a cell outside the current range expands the range to include it.
+ * - Single-clicking a boundary selects just that day.
  * - Single-clicking inside the range moves the nearest boundary (start or end) to that cell.
  */
 let activeDrag = null; // { rowKey, getRange, setRange, trackEl, winClass, tagText, anchorIso, moved }
 
-function applyTrackVisualWindow(trackEl, winStart, winEnd, winClass, tagText, scheduledPredicate, scheduledTextFn) {
+function applyTrackVisualWindow(
+  trackEl,
+  winStart,
+  winEnd,
+  winClass,
+  tagText,
+  scheduledPredicate,
+  scheduledTextFn,
+  scheduledClassFn,
+  scheduledTooltipFn
+) {
   const cells = trackEl.querySelectorAll(".date-cell");
   cells.forEach((cell) => {
     const iso = cell.getAttribute("data-iso");
@@ -1091,6 +1137,7 @@ function applyTrackVisualWindow(trackEl, winStart, winEnd, winClass, tagText, sc
     const isStart = iso === winStart;
     const isEnd = iso === winEnd;
     const isSched = scheduledPredicate ? scheduledPredicate(iso) : false;
+    const scheduledClasses = isSched && scheduledClassFn ? scheduledClassFn(iso) : [];
 
     cell.classList.remove(
       "in-window",
@@ -1099,7 +1146,9 @@ function applyTrackVisualWindow(trackEl, winStart, winEnd, winClass, tagText, sc
       "window-start",
       "window-end",
       "scheduled-active",
-      "endpoint-scheduled"
+      "endpoint-scheduled",
+      "travel-arrival",
+      "travel-departure"
     );
 
     if (inWin) cell.classList.add(winClass);
@@ -1107,7 +1156,9 @@ function applyTrackVisualWindow(trackEl, winStart, winEnd, winClass, tagText, sc
     if (isEnd) cell.classList.add("window-end");
     if (isSched) {
       cell.classList.add(winClass === "in-window" ? "scheduled-active" : "endpoint-scheduled");
+      cell.classList.add(...scheduledClasses);
     }
+    cell.title = isSched && scheduledTooltipFn ? scheduledTooltipFn(iso) : cell.dataset.defaultTitle;
 
     const tagEl = cell.querySelector(".cell-tag");
     if (tagEl) {
@@ -1138,6 +1189,8 @@ function attachInteractiveDateTrack({
   tagText,
   scheduledPredicate,
   scheduledTextFn,
+  scheduledClassFn,
+  scheduledTooltipFn,
   tooltipPrefix,
 }) {
   trackEl.innerHTML = "";
@@ -1148,7 +1201,7 @@ function attachInteractiveDateTrack({
     const cell = document.createElement("div");
     cell.className = `date-cell ${isWeekend ? "weekend" : ""}`;
     cell.setAttribute("data-iso", iso);
-    cell.title = `${tooltipPrefix} — ${iso}\n• Click any date to expand/adjust range\n• Or click & drag across dates to paint range`;
+    cell.dataset.defaultTitle = `${tooltipPrefix} — ${iso}\n• Click any date to expand/adjust range\n• Or click & drag across dates to paint range`;
     cell.innerHTML = `
       <span class="cell-day-num">${iso.slice(8)}</span>
       <span class="cell-tag"></span>
@@ -1166,6 +1219,8 @@ function attachInteractiveDateTrack({
         tagText,
         scheduledPredicate,
         scheduledTextFn,
+        scheduledClassFn,
+        scheduledTooltipFn,
         anchorIso: iso,
         curIso: iso,
         moved: false,
@@ -1192,7 +1247,9 @@ function attachInteractiveDateTrack({
         winClass,
         tagText,
         scheduledPredicate,
-        scheduledTextFn
+        scheduledTextFn,
+        scheduledClassFn,
+        scheduledTooltipFn
       );
     });
 
@@ -1206,7 +1263,9 @@ function attachInteractiveDateTrack({
     winClass,
     tagText,
     scheduledPredicate,
-    scheduledTextFn
+    scheduledTextFn,
+    scheduledClassFn,
+    scheduledTooltipFn
   );
 }
 
@@ -1226,7 +1285,7 @@ window.addEventListener("mouseup", () => {
       nextStart = clicked;
     } else if (clicked > end) {
       nextEnd = clicked;
-    } else if (start === end) {
+    } else if (clicked === start || clicked === end) {
       nextStart = clicked;
       nextEnd = clicked;
     } else {
@@ -1252,11 +1311,14 @@ window.addEventListener("mouseup", () => {
       drag.winClass,
       drag.tagText,
       drag.scheduledPredicate,
-      drag.scheduledTextFn
+      drag.scheduledTextFn,
+      drag.scheduledClassFn,
+      drag.scheduledTooltipFn
     );
   }
 
   setResultsStale(true);
+  renderBuilder();
   saveStateToCookieAndStorage();
 });
 
@@ -1378,8 +1440,8 @@ function renderBuilder() {
     maxApiInput.value = String(state.max_api_calls_per_run || 25);
   }
 
-  document.getElementById("earliestDepartureInput").value = state.earliest_departure;
-  document.getElementById("latestReturnInput").value = state.latest_return;
+  document.getElementById("earliestDepartureInput").value = state.trip_window_start;
+  document.getElementById("latestReturnInput").value = state.trip_window_end;
   document.getElementById("orderingModeSelect").value = state.ordering_mode || "flexible";
   document.getElementById("sameAsOriginToggle").checked = Boolean(state.same_as_origin);
 
@@ -1411,7 +1473,7 @@ function renderBuilder() {
   const matrixEl = document.getElementById("timelineMatrix");
   matrixEl.innerHTML = "";
 
-  const tripDates = getTripDatesArray(state.earliest_departure, state.latest_return);
+  const tripDates = getTripDatesArray(state.trip_window_start, state.trip_window_end);
   const { scheduledByStopId, actualDepartureDate, actualReturnDate, activeStopVisits, activeLegs } =
     getActiveItineraryScheduledMap();
 
@@ -1494,13 +1556,21 @@ function renderBuilder() {
       start: state.earliest_departure,
       end: state.latest_departure || state.earliest_departure,
     }),
-    setRange: (_newStart, newEnd) => {
-      state.latest_departure = newEnd >= state.earliest_departure ? newEnd : state.earliest_departure;
+    setRange: (newStart, newEnd) => {
+      state.earliest_departure = newStart;
+      state.latest_departure = newEnd;
     },
     winClass: "dep-window",
     tagText: "DEP",
     scheduledPredicate: (iso) => !resultsStale && iso === actualDepartureDate,
-    scheduledTextFn: () => "✈️ DEP",
+    scheduledTextFn: () => "DEP",
+    scheduledClassFn: () => ["travel-departure"],
+    scheduledTooltipFn: () => {
+      const time = formatTime12h(getLegDepartureTime(activeLegs[0]));
+      return `Flight departs ${activeLegs[0]?.origin || state.origin_airports[0]}${
+        time ? ` at ${time} local time` : ""
+      }.`;
+    },
     tooltipPrefix: `Origin (${state.origin_label}) Departure Window`,
   });
 
@@ -1634,8 +1704,24 @@ function renderBuilder() {
       winClass: "in-window",
       tagText: "OK",
       scheduledPredicate: (iso) =>
-        Boolean(!resultsStale && sched && iso >= sched.arrival && iso < sched.departure),
+        Boolean(!resultsStale && sched && iso >= sched.arrival && iso <= sched.departure),
       scheduledTextFn: () => sched.airport,
+      scheduledClassFn: (iso) => [
+        ...(iso === sched.arrival ? ["travel-arrival"] : []),
+        ...(iso === sched.departure ? ["travel-departure"] : []),
+      ],
+      scheduledTooltipFn: (iso) => {
+        const events = [];
+        if (iso === sched.arrival) {
+          const time = formatTime12h(sched.arrivalTime);
+          events.push(`Arrives at ${sched.airport}${time ? ` at ${time} local time` : ""}`);
+        }
+        if (iso === sched.departure) {
+          const time = formatTime12h(sched.departureTime);
+          events.push(`Departs ${sched.airport}${time ? ` at ${time} local time` : ""}`);
+        }
+        return events.join("; ") + ".";
+      },
       tooltipPrefix: `${stop.label} Allowed Stay Window`,
     });
 
@@ -1698,13 +1784,19 @@ function renderBuilder() {
       start: state.earliest_return || state.latest_return,
       end: state.latest_return,
     }),
-    setRange: (newStart, _newEnd) => {
-      state.earliest_return = newStart <= state.latest_return ? newStart : state.latest_return;
+    setRange: (newStart, newEnd) => {
+      state.earliest_return = newStart;
+      state.latest_return = newEnd;
     },
     winClass: "ret-window",
     tagText: "RET",
     scheduledPredicate: (iso) => !resultsStale && iso === actualReturnDate,
-    scheduledTextFn: () => "✈️ RET",
+    scheduledTextFn: () => "RET",
+    scheduledClassFn: () => ["travel-arrival"],
+    scheduledTooltipFn: () => {
+      const time = formatTime12h(getLegArrivalTime(lastLeg));
+      return `Flight arrives ${lastLeg?.destination || destCode}${time ? ` at ${time} local time` : ""}.`;
+    },
     tooltipPrefix: `Final Return (${state.destination_label}) Window`,
   });
 
@@ -2424,11 +2516,13 @@ async function initApp() {
   });
 
   document.getElementById("earliestDepartureInput").addEventListener("change", (e) => {
+    state.trip_window_start = e.target.value;
     state.earliest_departure = e.target.value;
     onStateMutated();
   });
 
   document.getElementById("latestReturnInput").addEventListener("change", (e) => {
+    state.trip_window_end = e.target.value;
     state.latest_return = e.target.value;
     onStateMutated();
   });

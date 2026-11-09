@@ -57,13 +57,14 @@ Each row in the matrix represents a location:
   - Type a city or IATA code (e.g., `San Francisco` or `SFO`).
   - Click the airport pill (`SFO, OAK, SJC ▾`) to toggle local/metro airports on or off, or add a custom 3-letter airport code.
   - **Departure Date Range:** Click or drag across the green `DEP` cells on the grid to mark the range of dates you're willing to depart.
+    Both boundaries are editable, including a single-day window. The toolbar's **Trip Window** controls the visible calendar bounds independently of selected departure and return ranges.
 - **City Stop Rows (`#1`, `#2`, `#3`, …):**
   - **City & Airports:** Search for a city and click the airport dropdown pill (e.g., `LHR, LGW ▾` or `CDG, ORY ▾`) to include or exclude nearby metro airports.
   - **Stay Length (`3–5n`):** Set the minimum and maximum nights you want to stay in that city.
   - **Row Controls (`📌 ↑ ↓ ✕`):** Pin a stop's sequence position (`📌`), move it up/down (`↑`/`↓`), or remove it (`✕`). Use **+ Add City Row** in the toolbar to add more cities.
   - **Allowed Date Range (Blue Heatmap Cells):**
     - **Click and drag** across the date columns on any stop row to paint the window of dates it is OK to be in that city.
-    - **Single-click** any cell outside the current window to expand the range to that date, or click inside the window to move the nearest boundary.
+    - **Single-click** any cell outside the current window to expand the range to that date, click inside the window to move the nearest boundary, or click a boundary to select just that day.
 - **`END` Row (Return):**
   - Defaults to returning to your Origin city (uncheck *"Return to same city as Origin"* inside **⚙️ Weights & Hub Rules** for open-ended trips).
   - Click or drag across the amber `RET` cells to set your allowed return date window.
@@ -79,7 +80,7 @@ Between every pair of rows is a full-width **Flight Connector Bar** (`✈️ Fli
 
 ### 4. Compare Ticket Strategies & Inspect Bookings
 Click **🔍 Optimize Flights & Ticket Combinations** (or load one of the presets from the top-right **Load Example Trip…** dropdown):
-1. **Recommended Stay Overlay on the Grid:** The chosen dates for each stop light up in dark blue (`LHR`, `CDG`, `CIA`) directly inside the timeline grid, alongside `✈️ DEP` and `✈️ RET`.
+1. **Recommended Stay Overlay on the Grid:** The chosen dates for each stop light up in dark blue (`LHR`, `CDG`, `CIA`) directly inside the timeline grid, alongside `DEP` and `RET`. Arrival and departure dates use opposing corner-to-corner diagonal half-cell triangles, while full stay days remain solid; a same-day arrival and departure uses diagonal stripes. Date cells have no plane icons. These are travel-day markers, not estimates of time spent in the city. Markers use local flight dates and tooltips show local flight times when available. If flight arrival dates are unavailable, the overlay falls back to planned dates.
 2. **Ticket Strategy Comparison Table:** Compares all 5 ticketing strategies side-by-side:
    - **Anchor Open-Jaw / Round-Trip + Regional One-Ways** *(often cheapest when mixing long-haul Business with short-haul Economy/LCCs)*
    - **2 Nested Multi-Stop Tickets (Outer + Inner)**

@@ -785,12 +785,16 @@ body {
 }
 
 .date-cell .cell-day-num {
+  position: relative;
+  z-index: 1;
   font-size: 0.68rem;
   opacity: 0.55;
   pointer-events: none;
 }
 
 .date-cell .cell-tag {
+  position: relative;
+  z-index: 1;
   font-size: 0.66rem;
   font-weight: 700;
   pointer-events: none;
@@ -858,6 +862,9 @@ body {
 }
 
 .date-cell.scheduled-active {
+  --scheduled-fill: #2563eb;
+  --scheduled-soft: #dbeafe;
+  --scheduled-text: #1e3a8a;
   background: #2563eb;
   color: #fff;
   font-weight: 700;
@@ -869,6 +876,9 @@ body {
 }
 
 .date-cell.endpoint-scheduled {
+  --scheduled-fill: #059669;
+  --scheduled-soft: #dcfce7;
+  --scheduled-text: #166534;
   background: #059669;
   color: #fff;
   font-weight: 700;
@@ -876,6 +886,35 @@ body {
 
 .date-cell.endpoint-scheduled .cell-day-num {
   color: #d1fae5;
+  opacity: 1;
+}
+
+.date-cell.endpoint-scheduled.travel-arrival {
+  --scheduled-fill: #d97706;
+  --scheduled-soft: #fef3c7;
+  --scheduled-text: #92400e;
+}
+
+.date-cell.travel-arrival {
+  background: linear-gradient(to bottom right, var(--scheduled-soft) 50%, var(--scheduled-fill) 50%);
+}
+
+.date-cell.travel-departure {
+  background: linear-gradient(to bottom right, var(--scheduled-fill) 50%, var(--scheduled-soft) 50%);
+}
+
+.date-cell.travel-arrival.travel-departure {
+  background: repeating-linear-gradient(135deg, var(--scheduled-fill) 0 6px, var(--scheduled-soft) 6px 12px);
+}
+
+.date-cell.travel-arrival .cell-day-num,
+.date-cell.travel-arrival .cell-tag,
+.date-cell.travel-departure .cell-day-num,
+.date-cell.travel-departure .cell-tag {
+  background: rgb(255 255 255 / 92%);
+  border-radius: 3px;
+  padding: 0 2px;
+  color: var(--scheduled-text);
   opacity: 1;
 }
 
